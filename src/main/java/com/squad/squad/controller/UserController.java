@@ -1,5 +1,8 @@
 package com.squad.squad.controller;
 
+import com.squad.squad.dto.user.AccountDeletionResult;
+import com.squad.squad.service.impl.AccountDeletionService;
+
 import com.squad.squad.dto.user.*;
 import org.springframework.web.bind.annotation.*;
 
@@ -25,8 +28,11 @@ public class UserController {
     private final UserDTOValidator userDTOValidator;
     private final GroupAuthorizationService authService;
     private final JwtUtils jwtUtils;
+    private final AccountDeletionService accountDeletionService;
 
-    public UserController(UserService userService, UserDTOValidator userDTOValidator, GroupAuthorizationService authService, JwtUtils jwtUtils) {
+    public UserController(UserService userService, UserDTOValidator userDTOValidator, GroupAuthorizationService authService, JwtUtils jwtUtils,
+                          AccountDeletionService accountDeletionService) {
+        this.accountDeletionService = accountDeletionService;
         this.userService = userService;
         this.userDTOValidator = userDTOValidator;
         this.authService = authService;
@@ -44,6 +50,27 @@ public class UserController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(Map.of("token", jwtUtils.generateToken(user.getId(), user.getUsername())));
+    }
+
+    /**
+     * Kullanıcı kendi hesabını siler (şifre onayıyla). Ayrıntı: AccountDeletionService.
+     * 200 = silindi · 400 {code: WRONG_PASSWORD} · 409 {code: LAST_ADMIN, squads: [...]} (tek admini olduğu ekip var).
+     * Yanlış şifrede 401 değil 400 döner: mobil 401'i "oturum bitti" sayıp çıkış yapar.
+     */
+    @PostMapping("/delete-account")
+    public ResponseEntity<Map<String, Object>> deleteAccount(@AuthenticationPrincipal CustomUserDetails user,
+                                                             @RequestBody(required = false) Map<String, String> body) {
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String password = body == null ? null : body.get("password");
+        AccountDeletionResult result = accountDeletionService.deleteOwnAccount(user.getId(), password);
+        return switch (result.status()) {
+            case DELETED -> ResponseEntity.ok(Map.of("code", "DELETED"));
+            case WRONG_PASSWORD -> ResponseEntity.badRequest().body(Map.of("code", "WRONG_PASSWORD"));
+            case LAST_ADMIN -> ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("code", "LAST_ADMIN", "squads", result.lastAdminSquads()));
+        };
     }
 
     @PostMapping("/createUser")

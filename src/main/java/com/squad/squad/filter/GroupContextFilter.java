@@ -26,6 +26,7 @@ public class GroupContextFilter extends OncePerRequestFilter {
             "/api/users/login",
             "/api/users/createUser",
             "/api/users/refresh-token",
+            "/api/users/delete-account",
             "/api/squads/request-create",
             "/api/squads/request-join",
             "/api/squads/my-squads",
