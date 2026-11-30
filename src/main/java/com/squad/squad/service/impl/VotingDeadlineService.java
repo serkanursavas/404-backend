@@ -119,7 +119,7 @@ public class VotingDeadlineService {
         }
 
         game.setVoted(true);
-        Integer mvpId = rosterPersonaRepository.findMvp(squadId);
+        Integer mvpId = rosterPersonaRepository.findMvpByGameId(gameId); // yalnız bu maçın MVP oyları
         game.setMvpId(mvpId);
         gameRepository.save(game);
 

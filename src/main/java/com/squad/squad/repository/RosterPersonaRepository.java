@@ -25,6 +25,12 @@ public interface RosterPersonaRepository extends JpaRepository<RosterPersona, In
             "LIMIT 1", nativeQuery = true)
     Integer findMvp(@Param("squadId") Integer squadId);
 
+    // Süreyle kapanan oylama (VotingDeadlineService): MVP yalnız bu maçın MVP oylarından; oy yoksa null
+    @Query(value = "SELECT r.player_id FROM roster_persona rp JOIN roster r ON rp.roster_id = r.id " +
+            "WHERE rp.persona_id = 68 AND r.game_id = :gameId AND rp.count > 0 " +
+            "GROUP BY r.player_id ORDER BY SUM(rp.count) DESC, r.player_id LIMIT 1", nativeQuery = true)
+    Integer findMvpByGameId(@Param("gameId") Integer gameId);
+
     @Modifying
     @Query(value = "DELETE FROM roster_persona rp USING roster r, game g WHERE rp.roster_id = r.id AND r.game_id = g.id AND g.squad_id = :squadId", nativeQuery = true)
     void deleteAllBySquadId(@Param("squadId") Integer squadId);
