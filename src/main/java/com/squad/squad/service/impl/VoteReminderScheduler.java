@@ -35,6 +35,8 @@ import java.util.stream.Collectors;
  *   adım 2  B+3 sa    (bitiş + 2 sa)       → oy vermeyenler
  *   adım 3  B+12 sa                         → oy vermeyenler
  *   adım 4–7 B+16 / 19 / 21 / 22 sa (aralık 4, 3, 2, 1 sa daralır; 21:00 maçında ertesi gün 19:00'da biter)
+ *   adım 8  B+24 sa   OYLAMA KAPANIR (VotingDeadlineService): eldeki oylarla puan/MVP, oy vermeyene −2 ve "puanın düştü"
+ *                     bildirimi. Sessiz saat / gecikme kuralı yok; başarısız olursa sonraki turda yeniden denenir.
  *
  * Hatırlatmalar (adım ≥1) 00:00–08:00 arasına düşerse atlanır (ertelenmez). Sunucu kapalı kalıp bir adım
  * 1 saatten fazla gecikirse o adım da atlanır (maç bitti dahil). Maç başına gönderilen son adım game_notification_state'te.
@@ -44,7 +46,8 @@ public class VoteReminderScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(VoteReminderScheduler.class);
 
-    private static final int[] STEP_MINUTES = {60, 90, 180, 720, 960, 1140, 1260, 1320};
+    private static final int[] STEP_MINUTES = {60, 90, 180, 720, 960, 1140, 1260, 1320, VotingDeadlineService.VOTING_HOURS * 60};
+    private static final int CLOSE_STEP = STEP_MINUTES.length - 1;
     private static final int QUIET_UNTIL_HOUR = 8;
     private static final Duration MAX_DELAY = Duration.ofHours(1);
     private static final Locale TR = Locale.forLanguageTag("tr");
@@ -54,13 +57,16 @@ public class VoteReminderScheduler {
     private final GroupMembershipRepository groupMembershipRepository;
     private final GameNotificationStateRepository stateRepository;
     private final NotificationService notificationService;
+    private final VotingDeadlineService votingDeadlineService;
     private final TransactionTemplate tx;
 
     public VoteReminderScheduler(GameRepository gameRepository, RosterRepository rosterRepository,
                                  GroupMembershipRepository groupMembershipRepository,
                                  GameNotificationStateRepository stateRepository,
                                  NotificationService notificationService,
+                                 VotingDeadlineService votingDeadlineService,
                                  PlatformTransactionManager transactionManager) {
+        this.votingDeadlineService = votingDeadlineService;
         this.gameRepository = gameRepository;
         this.rosterRepository = rosterRepository;
         this.groupMembershipRepository = groupMembershipRepository;
@@ -73,17 +79,22 @@ public class VoteReminderScheduler {
     private record Push(Set<Integer> userIds, String title, String body, Map<String, Object> data) {
     }
 
+    /** process() sonucu: gönderilecek bildirim ya da (adım 8) oylamayı kapat. */
+    private static final Push CLOSE = new Push(Set.of(), "", "", Map.of());
+
     @Scheduled(cron = "0 */5 * * * *")
     public void run() {
         LocalDateTime now = LocalDateTime.now();
-        int lastStep = STEP_MINUTES[STEP_MINUTES.length - 1];
+        // 7 gün geriye: sunucu kapanış anında kapalıysa da oylama sonradan kapansın (eski maçlar durum tablosunda 99 → dokunulmaz)
         List<Integer> gameIds = gameRepository
-                .findUnvotedStartedBetween(now.minusMinutes(lastStep + 60), now.minusMinutes(STEP_MINUTES[0]))
+                .findUnvotedStartedBetween(now.minusDays(7), now.minusMinutes(STEP_MINUTES[0]))
                 .stream().map(Game::getId).toList();
         for (Integer gameId : gameIds) {
             try {
                 Push push = tx.execute(s -> process(gameId, now));
-                if (push != null && !push.userIds().isEmpty()) {
+                if (push == CLOSE) {
+                    closeVoting(gameId);
+                } else if (push != null && !push.userIds().isEmpty()) {
                     notificationService.sendPushToUsers(push.userIds(), push.title(), push.body(), push.data());
                 }
             } catch (Exception e) {
@@ -103,6 +114,7 @@ public class VoteReminderScheduler {
         }
         GameNotificationState state = stateRepository.findById(gameId).orElseGet(() -> new GameNotificationState(gameId));
         if (step <= state.getLastStep()) return null;
+        if (step == CLOSE_STEP) return CLOSE; // durum, kapanış başarılı olunca yazılır (closeVoting)
         state.setLastStep(step);
         stateRepository.save(state);
 
@@ -132,21 +144,56 @@ public class VoteReminderScheduler {
         }
         data.put("type", "VOTE_REMINDER");
         String day = kickoff.getDayOfWeek().getDisplayName(TextStyle.FULL, TR);
-        String[] text = reminderText(step, day, recipients.size());
+        String[] text = reminderText(step, day, recipients.size(), deadlineText(kickoff, now));
         return new Push(userIds, text[0], text[1], data);
     }
 
-    private static String[] reminderText(int step, String day, int nonVoters) {
+    /** Adım 8: oylamayı kapat, oy vermeyenlere "puanın düştü" bildirimi; başarılıysa durum 8 olur. */
+    private void closeVoting(Integer gameId) {
+        VotingDeadlineService.Result result = votingDeadlineService.closeVoting(gameId);
+        tx.executeWithoutResult(s -> {
+            GameNotificationState state = stateRepository.findById(gameId).orElseGet(() -> new GameNotificationState(gameId));
+            state.setLastStep(CLOSE_STEP);
+            stateRepository.save(state);
+        });
+        if (result == null || result.penalizedPlayerIds().isEmpty()) return;
+
+        Set<Integer> userIds = tx.execute(s -> groupMembershipRepository.findBySquadId(result.squadId()).stream()
+                .filter(GroupMembership::isActive)
+                .filter(gm -> result.penalizedPlayerIds().contains(gm.getPlayer().getId()))
+                .map(gm -> gm.getUser().getId())
+                .collect(Collectors.toSet()));
+        if (userIds == null || userIds.isEmpty()) return;
+        Map<String, Object> data = new HashMap<>();
+        data.put("gameId", gameId);
+        data.put("squadId", result.squadId());
+        data.put("type", "VOTE_PENALTY");
+        String penalty = String.valueOf((int) VotingDeadlineService.PENALTY);
+        notificationService.sendPushToUsers(userIds, "Oylama kapandı",
+                "Oy vermediğin için bu maçtaki puanın " + penalty + " düştü.", data);
+    }
+
+    /** "bugün 20:00" / "yarın 20:00" — oylamanın kapanış anı. */
+    private static String deadlineText(LocalDateTime kickoff, LocalDateTime now) {
+        LocalDateTime deadline = kickoff.plusHours(VotingDeadlineService.VOTING_HOURS);
+        String time = String.format("%02d:%02d", deadline.getHour(), deadline.getMinute());
+        if (deadline.toLocalDate().equals(now.toLocalDate())) return "bugün " + time;
+        if (deadline.toLocalDate().equals(now.toLocalDate().plusDays(1))) return "yarın " + time;
+        return deadline.getDayOfWeek().getDisplayName(TextStyle.FULL, TR) + " " + time;
+    }
+
+    private static String[] reminderText(int step, String day, int nonVoters, String deadline) {
+        String penalty = "Oy vermezsen bu maçtaki puanın " + (int) VotingDeadlineService.PENALTY + " düşer.";
         return switch (step) {
-            case 1 -> new String[]{"Oylama açıldı", "Takım arkadaşlarını puanla, MVP'yi seç."};
-            case 2 -> new String[]{"Oyunu bekliyoruz", "Takım arkadaşların puanını bekliyor."};
-            case 3 -> new String[]{"Oylama sürüyor", day + " maçının oylamasında senin oyun eksik."};
-            case 4 -> new String[]{"Hâlâ oy vermedin", "Takım arkadaşlarını puanla, 1 dakikanı alır."};
-            case 5 -> new String[]{"MVP seni bekliyor", "Senin oyun olmadan MVP belli olmuyor."};
+            case 1 -> new String[]{"Oylama açıldı", "Takım arkadaşlarını puanla, MVP'yi seç. Kapanış: " + deadline + "."};
+            case 2 -> new String[]{"Oyunu bekliyoruz", "Takım arkadaşların puanını bekliyor. Kapanış: " + deadline + "."};
+            case 3 -> new String[]{"Oylama sürüyor", day + " maçında oyun eksik. " + penalty};
+            case 4 -> new String[]{"Hâlâ oy vermedin", "Takım arkadaşlarını puanla, 1 dakikanı alır. Kapanış: " + deadline + "."};
+            case 5 -> new String[]{"MVP seni bekliyor", "Senin oyun olmadan MVP belli olmuyor. Kapanış: " + deadline + "."};
             case 6 -> nonVoters <= 1
-                    ? new String[]{"Bir tek sen kaldın", "Senin oyunla oylama tamamlanıyor."}
-                    : new String[]{"Oy vermeyen " + nonVoters + " kişi kaldı", "Biri sensin. Oylama bu akşam bitsin."};
-            default -> new String[]{"Son hatırlatma", day + " maçı için oyun hâlâ eksik."};
+                    ? new String[]{"Bir tek sen kaldın", "Kapanışa 3 saat var. " + penalty}
+                    : new String[]{"Oy vermeyen " + nonVoters + " kişi kaldı", "Biri sensin. Kapanışa 3 saat var."};
+            default -> new String[]{"Son 2 saat", day + " maçı için oyun hâlâ eksik. " + penalty};
         };
     }
 
