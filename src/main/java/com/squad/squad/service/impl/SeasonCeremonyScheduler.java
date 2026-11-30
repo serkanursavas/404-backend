@@ -103,9 +103,10 @@ public class SeasonCeremonyScheduler {
             Map<String, Object> d = data("SEASON_WINNER", s);
             d.put("playerId", playerId);
             String title = names.size() == 1 ? "Tebrikler! 🏆" : "Tebrikler! " + names.size() + " kupa 🏆";
-            String body = names.size() > 1 ? s.getName() + ": " + String.join(" · ", names)
-                    : names.get(0).equals("Sezonun İkilisi") ? s.getName() + " Sezonun İkilisi sizsiniz."
-                    : s.getName() + " " + names.get(0) + " sensin.";
+            // "Gol Kralı sensin! 2026 Güz kupası profilinde." (sezon adına ek getirmemek için ayrı cümle)
+            String body = names.size() > 1 ? s.getName() + ": " + String.join(" · ", names) + ". Kupaların profilinde."
+                    : names.get(0).equals("Sezonun İkilisi") ? "Sezonun İkilisi sizsiniz! " + s.getName() + " kupası profilinde."
+                    : names.get(0) + " sensin! " + s.getName() + " kupası profilinde.";
             notificationService.sendPushToUsers(Set.of(userId), title, body, d);
         });
         log.info("Season ceremony sent: seasonId={} ({}), winners={}", s.getId(), s.getName(), won.keySet());
@@ -123,7 +124,7 @@ public class SeasonCeremonyScheduler {
         s.setEndingNotifiedAt(now);
         seasonRepository.save(s);
         notificationService.sendPushToUsers(new HashSet<>(userByPlayer(s.getSquadId()).values()),
-                "Sezonun bitmesine 2 hafta ⏳", s.getName() + " krallık yarışı kızışıyor, sıralamaya bak.",
+                "Sezonun bitmesine 2 hafta kaldı ⏳", "Son düzlük: krallık yarışı kızışıyor, sıralamaya bak.",
                 data("SEASON_ENDING", s));
         log.info("Season ending notice sent: seasonId={} ({})", s.getId(), s.getName());
     }
