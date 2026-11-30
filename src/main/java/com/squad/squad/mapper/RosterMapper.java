@@ -36,6 +36,7 @@ public interface RosterMapper {
         if (roster.getPlayer() != null) {
             rosterResponseDTO.setPlayerName(roster.getPlayer().getName() + " " + roster.getPlayer().getSurname());
             rosterResponseDTO.setPlayerId(roster.getPlayer().getId());
+            rosterResponseDTO.setGuest(roster.getPlayer().isGuest());
         }
     }
 }

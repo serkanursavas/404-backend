@@ -29,7 +29,7 @@ import java.util.Map;
  * hiç kapanmıyordu; artık başlangıçtan VOTING_HOURS sonra VoteReminderScheduler bunu çağırır ve oylama eldeki oylarla kapanır:
  *   - maç puanı = aldığı puanların ortalaması; hiç puan almadıysa (takım arkadaşları oy vermedi) 0 değil,
  *     genel ortalaması (o da yoksa maçın ortalaması, o da yoksa NEUTRAL) — genel puanı haksız yere çökmesin
- *   - oy vermeyenin maç puanı PENALTY düşer, en az MIN_RATING
+ *   - oy vermeyenin maç puanı PENALTY düşer, en az MIN_RATING (misafir oyuncular hariç: hesapları yok, oy veremezler)
  *   - personalar, genel puanlar, MVP ve "Oylamalar tamamlandı" normal kapanıştaki gibi
  * İstek bağlamı (kadro başlığı) yok: kadro maçın kendisinden okunur.
  */
@@ -95,7 +95,7 @@ public class VotingDeadlineService {
                 Double general = r.getPlayer().getRating();
                 rating = general != null && general > 0 ? general : gameAverage;
             }
-            if (!Boolean.TRUE.equals(r.getHasVote())) {
+            if (!Boolean.TRUE.equals(r.getHasVote()) && !r.getPlayer().isGuest()) { // misafir oy veremez → ceza yok
                 rating = Math.max(MIN_RATING, rating - PENALTY);
                 penalized.add(r.getPlayer().getId());
             }

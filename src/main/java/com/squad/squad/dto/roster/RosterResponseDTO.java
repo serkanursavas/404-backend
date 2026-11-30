@@ -16,6 +16,8 @@ public class RosterResponseDTO {
     private Integer persona3;
     private Boolean hasVote;
     private Boolean hasPersonaVote;
+    /** Misafir oyuncu (hesabı yok, oy veremez; oy cezası almaz). */
+    private boolean guest;
 
     // Default constructor
     public RosterResponseDTO() {
@@ -109,5 +111,13 @@ public class RosterResponseDTO {
 
     public void setHasPersonaVote(Boolean hasPersonaVote) {
         this.hasPersonaVote = hasPersonaVote;
+    }
+
+    public boolean isGuest() {
+        return guest;
+    }
+
+    public void setGuest(boolean guest) {
+        this.guest = guest;
     }
 }
