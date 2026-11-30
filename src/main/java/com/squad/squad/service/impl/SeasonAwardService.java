@@ -122,9 +122,12 @@ public class SeasonAwardService {
         return out;
     }
 
-    /** satır: player1Id, player2Id, wins, gamesTogether (misafirler sorguda hariç) */
+    /** satır: player1Id, player2Id, wins, gamesTogether, goalDiff (misafirler sorguda hariç).
+     *  En çok galibiyet → eşitse daha az birlikte maç → eşitse birlikte gol farkı yüksek olan. */
     private List<SeasonAward> seasonDuo(Integer seasonId, List<Object[]> rows) {
-        return best(rows, r -> num(r[2]), r -> -num(r[3])).stream().filter(r -> num(r[2]) > 0)
+        List<Object[]> top = best(rows, r -> num(r[2]), r -> -num(r[3]));
+        double gd = top.stream().mapToDouble(r -> num(r[4])).max().orElse(0);
+        return top.stream().filter(r -> num(r[4]) == gd).filter(r -> num(r[2]) > 0)
                 .map(r -> new SeasonAward(seasonId, Type.SEASON_DUO, null, (Integer) r[0], (Integer) r[1], bd(num(r[2])), (int) num(r[3])))
                 .toList();
     }

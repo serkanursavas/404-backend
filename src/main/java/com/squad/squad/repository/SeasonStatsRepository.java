@@ -207,12 +207,16 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
     List<Object[]> squadPersonaCounts(@Param("squadId") Integer squadId, @Param("from") LocalDateTime from,
                                       @Param("to") LocalDateTime to);
 
-    /** Aynı takımda birlikte kazanılan maçlar (Sezonun İkilisi): player1Id, player2Id, wins, gamesTogether. */
+    /** Aynı takımda birlikte kazanılan maçlar (Sezonun İkilisi): player1Id, player2Id, wins, gamesTogether, goalDiff
+     *  (birlikte oynadıkları maçlarda takımlarının attığı − yediği gol toplamı). */
     @Query(value = """
             SELECT r1.player_id, r2.player_id,
                    COUNT(*) FILTER (WHERE (UPPER(r1.team_color) = 'BLACK' AND g.home_team_score > g.away_team_score)
                                        OR (UPPER(r1.team_color) <> 'BLACK' AND g.away_team_score > g.home_team_score)) AS wins,
-                   COUNT(*) AS games
+                   COUNT(*) AS games,
+                   SUM(CASE WHEN UPPER(r1.team_color) = 'BLACK'
+                            THEN COALESCE(g.home_team_score, 0) - COALESCE(g.away_team_score, 0)
+                            ELSE COALESCE(g.away_team_score, 0) - COALESCE(g.home_team_score, 0) END) AS goal_diff
             FROM roster r1
             JOIN roster r2 ON r1.game_id = r2.game_id AND r1.team_color = r2.team_color AND r1.player_id < r2.player_id
             JOIN game g ON g.id = r1.game_id
