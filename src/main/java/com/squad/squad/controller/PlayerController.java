@@ -9,6 +9,9 @@ import com.squad.squad.dto.player.GetAllPlayersDTO;
 import com.squad.squad.dto.player.PlayerUpdateRequestDTO;
 import com.squad.squad.repository.PlayerRepository;
 import com.squad.squad.service.GroupAuthorizationService;
+import com.squad.squad.service.impl.SeasonStatsService;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,8 +33,10 @@ public class PlayerController {
     private final PlayerDTOValidator playerDTOValidator;
     private final PlayerRepository playerRepository;
     private final GroupAuthorizationService authService;
+    private final SeasonStatsService seasonStats;
 
-    public PlayerController(PlayerService playerService, PlayerDTOValidator playerDTOValidator, PlayerRepository playerRepository, GroupAuthorizationService authService) {
+    public PlayerController(PlayerService playerService, PlayerDTOValidator playerDTOValidator, PlayerRepository playerRepository, GroupAuthorizationService authService, SeasonStatsService seasonStats) {
+        this.seasonStats = seasonStats;
         this.playerService = playerService;
         this.playerDTOValidator = playerDTOValidator;
         this.playerRepository = playerRepository;
@@ -40,12 +45,19 @@ public class PlayerController {
 
     @GetMapping("/getAllPlayers")
     public ResponseEntity<List<PlayerDTO>> getAllPlayers() {
-        return ResponseEntity.ok(playerService.getAllPlayers());
+        List<PlayerDTO> players = playerService.getAllPlayers();
+        Map<Integer, List<com.squad.squad.dto.PlayerPersonaDTO>> personas = seasonStats.squadPersonas(); // maç sayısıyla
+        players.forEach(p -> p.setPersonas(personas.getOrDefault(p.getId(), List.of())));
+        return ResponseEntity.ok(players);
     }
 
     @GetMapping("/getPlayerById/{id}")
-    public ResponseEntity<PlayerDTO> getPlayerById(@PathVariable Integer id) {
-        return ResponseEntity.ok(playerService.getPlayerById(id));
+    public ResponseEntity<PlayerDTO> getPlayerById(@PathVariable Integer id,
+                                                   @RequestParam(required = false) Integer seasonId) {
+        PlayerDTO dto = playerService.getPlayerById(id);
+        if (seasonId != null) seasonStats.applySeason(dto, seasonId); // karne + personalar sezondan
+        else dto.setPersonas(seasonStats.playerPersonas(id, null)); // tüm zamanlar, maç sayısıyla
+        return ResponseEntity.ok(dto);
     }
 
     @PutMapping("/admin/updatePlayer")
@@ -68,7 +80,8 @@ public class PlayerController {
     }
 
     @GetMapping("/getTopRatedPlayers")
-    public List<TopListsDTO> getTopRatedPlayers() {
+    public List<TopListsDTO> getTopRatedPlayers(@RequestParam(required = false) Integer seasonId) {
+        if (seasonId != null) return seasonStats.topRated(seasonId);
         return playerService.getTopRatedPlayersWithoutRecentGames();
     }
 
@@ -78,12 +91,14 @@ public class PlayerController {
     }
 
     @GetMapping("/getLegendaryDuos")
-    public List<TopListProjection> getLegendaryDuos() {
+    public List<TopListProjection> getLegendaryDuos(@RequestParam(required = false) Integer seasonId) {
+        if (seasonId != null) return seasonStats.legendaryDuos(seasonId);
         return playerService.getLegendaryDuos();
     }
 
     @GetMapping("/getRivalDuos")
-    public List<TopListProjection> getRivalDuos() {
+    public List<TopListProjection> getRivalDuos(@RequestParam(required = false) Integer seasonId) {
+        if (seasonId != null) return seasonStats.rivalDuos(seasonId);
         return playerService.getRivalDuos();
     }
 }

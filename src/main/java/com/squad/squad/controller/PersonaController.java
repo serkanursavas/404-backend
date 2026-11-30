@@ -7,6 +7,7 @@ import com.squad.squad.entity.Persona;
 import com.squad.squad.repository.PersonaRepository;
 import com.squad.squad.service.GroupAuthorizationService;
 import com.squad.squad.service.PersonaService;
+import com.squad.squad.service.impl.SeasonStatsService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +22,11 @@ public class PersonaController {
     private final PersonaService personaService;
     private final GroupAuthorizationService authService;
 
-    public PersonaController(PersonaRepository personaRepository, PersonaService personaService, GroupAuthorizationService authService) {
+    private final SeasonStatsService seasonStats;
+
+    public PersonaController(PersonaRepository personaRepository, PersonaService personaService, GroupAuthorizationService authService,
+                             SeasonStatsService seasonStats) {
+        this.seasonStats = seasonStats;
         this.personaRepository = personaRepository;
         this.personaService = personaService;
         this.authService = authService;
@@ -33,13 +38,14 @@ public class PersonaController {
     }
 
     @GetMapping("/category-champions")
-    public List<PersonaCategoryChampionDTO> getCategoryChampions() {
-        return personaService.getCategoryChampions();
+    public List<PersonaCategoryChampionDTO> getCategoryChampions(@RequestParam(required = false) Integer seasonId) {
+        return seasonStats.personaCategoryChampions(seasonId); // maç sayısıyla; seasonId yok = tüm zamanlar
     }
 
     @GetMapping("/leaderboard/{personaId}")
-    public List<PersonaLeaderboardEntryDTO> getLeaderboardForPersona(@PathVariable Integer personaId) {
-        return personaService.getLeaderboardForPersona(personaId);
+    public List<PersonaLeaderboardEntryDTO> getLeaderboardForPersona(@PathVariable Integer personaId,
+                                                                     @RequestParam(required = false) Integer seasonId) {
+        return seasonStats.personaLeaderboard(personaId, seasonId);
     }
 
     @PostMapping("/savePersonas/{gameId}")
