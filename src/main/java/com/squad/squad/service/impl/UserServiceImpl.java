@@ -206,24 +206,71 @@ public class UserServiceImpl implements UserService {
             // Önceki tokenları sil
             passwordResetTokenRepository.deleteByUserId(user.getId());
 
-            // Yeni token oluştur
+            // Yeni token + 6 haneli kod (uygulamada girilir — 3 Ara 2026; link web'e gidiyordu, web kapandı)
             PasswordResetToken resetToken = new PasswordResetToken();
             resetToken.setUser(user);
             resetToken.setToken(UUID.randomUUID().toString());
-            resetToken.setExpiresAt(LocalDateTime.now().plusMinutes(15));
+            resetToken.setCode(String.format("%06d", RANDOM.nextInt(1_000_000)));
+            resetToken.setExpiresAt(LocalDateTime.now().plusMinutes(RESET_CODE_MINUTES));
             resetToken.setUsed(false);
             passwordResetTokenRepository.save(resetToken);
 
             if (user.getEmail() == null || user.getEmail().isBlank()) {
-                return new ForgotPasswordResultDTO(user.getUsername(), null);
+                return new ForgotPasswordResultDTO(null, null);
             }
 
-            String resetLink = frontendUrl + "/reset-password?token=" + resetToken.getToken();
-            emailService.sendPasswordResetEmail(user.getEmail(), resetLink);
+            emailService.sendPasswordResetCode(user.getEmail(), resetToken.getCode(), RESET_CODE_MINUTES);
 
-            return new ForgotPasswordResultDTO(user.getUsername(), user.getEmail());
+            // Hesap avına karşı: kullanıcı adı ve tam e-posta DÖNMEZ, yalnız maskeli e-posta (s***@gmail.com)
+            return new ForgotPasswordResultDTO(null, maskEmail(user.getEmail()));
         }
         return new ForgotPasswordResultDTO(null, null);
+    }
+
+    static final int RESET_CODE_MINUTES = 15;
+    static final int RESET_CODE_MAX_ATTEMPTS = 5;
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    /** "serkan@gmail.com" → "s***@gmail.com" */
+    static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) return "***";
+        return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    /**
+     * Uygulama içi sıfırlama: kullanıcı adı/e-posta + e-postadaki 6 haneli kod + yeni şifre. Hatalar tek tip
+     * (INVALID_CODE) — hesap var/yok sızmasın; 5 yanlış denemede kod yanar. Şifre kuralı kayıttakiyle aynı.
+     */
+    @Override
+    @Transactional(dontRollbackOn = IllegalArgumentException.class) // yanlış deneme sayacı kalıcı olsun
+    public void resetPasswordByCode(String identifier, String code, String newPassword) {
+        if (!isValidPassword(newPassword)) throw new IllegalArgumentException("WEAK_PASSWORD");
+        String trimmed = identifier == null ? "" : identifier.toLowerCase().trim();
+        Optional<User> found = userRepository.findByEmail(trimmed);
+        if (found.isEmpty()) found = userRepository.findUserByUsername(trimmed);
+        PasswordResetToken t = found.flatMap(u -> passwordResetTokenRepository.findTopByUserIdOrderByIdDesc(u.getId()))
+                .orElseThrow(() -> new IllegalArgumentException("INVALID_CODE"));
+        if (t.isUsed() || t.getCode() == null || t.getExpiresAt().isBefore(LocalDateTime.now())
+                || t.getAttempts() >= RESET_CODE_MAX_ATTEMPTS) {
+            throw new IllegalArgumentException("INVALID_CODE");
+        }
+        String given = code == null ? "" : code.trim();
+        if (!java.security.MessageDigest.isEqual(t.getCode().getBytes(), given.getBytes())) {
+            t.setAttempts(t.getAttempts() + 1);
+            passwordResetTokenRepository.save(t);
+            throw new IllegalArgumentException("INVALID_CODE");
+        }
+        User user = t.getUser();
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        t.setUsed(true);
+        passwordResetTokenRepository.save(t);
+    }
+
+    private static boolean isValidPassword(String p) {
+        return p != null && p.length() >= 6 && p.chars().anyMatch(Character::isUpperCase)
+                && p.chars().anyMatch(Character::isLowerCase) && p.chars().anyMatch(Character::isDigit);
     }
 
     @Override

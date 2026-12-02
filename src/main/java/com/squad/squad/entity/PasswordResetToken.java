@@ -23,6 +23,30 @@ public class PasswordResetToken extends BaseEntity {
     @Column(nullable = false)
     private boolean used = false;
 
+    /** Uygulamada girilen 6 haneli kod (e-postayla gider). */
+    @Column(length = 6)
+    private String code;
+
+    /** Yanlış kod denemesi; sınırı aşınca kod geçersiz. */
+    @Column(nullable = false)
+    private int attempts = 0;
+
+    public String getCode() {
+        return code;
+    }
+
+    public void setCode(String code) {
+        this.code = code;
+    }
+
+    public int getAttempts() {
+        return attempts;
+    }
+
+    public void setAttempts(int attempts) {
+        this.attempts = attempts;
+    }
+
     public User getUser() {
         return user;
     }

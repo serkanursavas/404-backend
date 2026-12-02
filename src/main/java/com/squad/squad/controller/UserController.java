@@ -127,10 +127,24 @@ public class UserController {
         // Kullanıcı bulunamasa bile 200 dön (enumeration koruması)
         var result = userService.forgotPassword(request.getIdentifier());
         return ResponseEntity.ok(Map.of(
-                "message", "Şifre sıfırlama linki email adresinize gönderildi.",
+                "message", "Şifre sıfırlama kodu e-posta adresinize gönderildi.",
                 "username", result.getUsername() != null ? result.getUsername() : "",
                 "email", result.getEmail() != null ? result.getEmail() : ""
         ));
+    }
+
+    /** Uygulama içi sıfırlama (3 Ara 2026): {identifier, code, newPassword} → 200 / 400 {code: INVALID_CODE | WEAK_PASSWORD}. */
+    @PostMapping("/reset-password-code")
+    public ResponseEntity<?> resetPasswordByCode(@RequestBody Map<String, String> body) {
+        try {
+            userService.resetPasswordByCode(body.get("identifier"), body.get("code"), body.get("newPassword"));
+            return ResponseEntity.ok(Map.of("message", "Şifreniz başarıyla güncellendi."));
+        } catch (IllegalArgumentException e) {
+            String code = "WEAK_PASSWORD".equals(e.getMessage()) ? "WEAK_PASSWORD" : "INVALID_CODE";
+            return ResponseEntity.badRequest().body(Map.of("code", code, "message",
+                    code.equals("WEAK_PASSWORD") ? "Şifre en az 6 karakter olmalı; büyük harf, küçük harf ve rakam içermeli."
+                            : "Kod hatalı ya da süresi dolmuş."));
+        }
     }
 
     @PostMapping("/reset-password")

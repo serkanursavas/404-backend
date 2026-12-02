@@ -24,4 +24,6 @@ public interface UserService {
     ForgotPasswordResultDTO forgotPassword(String identifier);
 
     void resetPasswordByToken(String token, String newPassword);
+
+    void resetPasswordByCode(String identifier, String code, String newPassword);
 }
