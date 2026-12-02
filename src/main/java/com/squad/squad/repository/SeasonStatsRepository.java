@@ -128,7 +128,7 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
     List<TopListProjection> rivalDuos(@Param("squadId") Integer squadId, @Param("from") LocalDateTime from,
                                       @Param("to") LocalDateTime to);
 
-    /** Her persona kategorisinde lider: category, playerId, name, surname, position, total (maç). */
+    /** Her persona kategorisinde lider (yalnız POSITIVE tonlu personalar): category, playerId, name, surname, position, total (maç). */
     @Query(value = """
             WITH totals AS (
                 SELECT r.player_id, per.category, COUNT(DISTINCT r.id) AS total
@@ -137,7 +137,7 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
                 JOIN persona per ON per.id IN (r.persona1, r.persona2, r.persona3)
                 JOIN player pl ON pl.id = r.player_id
                 WHERE g.squad_id = :squadId AND g.date_time >= :from AND g.date_time < :to
-                  AND per.category <> 'special' AND pl.is_guest = false
+                  AND per.category <> 'special' AND per.tone = 'POSITIVE' AND pl.is_guest = false
                 GROUP BY r.player_id, per.category
             ), ranked AS (
                 SELECT *, ROW_NUMBER() OVER (PARTITION BY category ORDER BY total DESC, player_id) AS rn FROM totals
@@ -150,7 +150,7 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
     List<Object[]> personaCategoryChampions(@Param("squadId") Integer squadId, @Param("from") LocalDateTime from,
                                             @Param("to") LocalDateTime to);
 
-    /** Bütün (oyuncu, kategori) toplamları — ödül hesabı için: playerId, category, total (maç). */
+    /** Bütün (oyuncu, kategori) toplamları — ödül hesabı için, yalnız POSITIVE tonlu personalar: playerId, category, total (maç). */
     @Query(value = """
             SELECT r.player_id, per.category, COUNT(DISTINCT r.id) AS total
             FROM roster r
@@ -158,7 +158,7 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
             JOIN persona per ON per.id IN (r.persona1, r.persona2, r.persona3)
             JOIN player pl ON pl.id = r.player_id
             WHERE g.squad_id = :squadId AND g.date_time >= :from AND g.date_time < :to
-              AND per.category <> 'special' AND pl.is_guest = false
+              AND per.category <> 'special' AND per.tone = 'POSITIVE' AND pl.is_guest = false
             GROUP BY r.player_id, per.category
             """, nativeQuery = true)
     List<Object[]> personaCategoryTotals(@Param("squadId") Integer squadId, @Param("from") LocalDateTime from,
