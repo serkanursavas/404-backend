@@ -7,6 +7,7 @@ import com.squad.squad.dto.goal.GoalAddRequestDTO;
 import com.squad.squad.entity.Roster;
 import com.squad.squad.service.GameService;
 import com.squad.squad.service.GroupAuthorizationService;
+import com.squad.squad.service.impl.SeasonStatsService;
 import org.springframework.web.bind.annotation.*;
 
 import com.squad.squad.service.GoalService;
@@ -24,8 +25,10 @@ public class GoalController {
     private final GameService gameService;
     private final GoalDTOValidator goalDTOValidator;
     private final GroupAuthorizationService authService;
+    private final SeasonStatsService seasonStats;
 
-    public GoalController(GoalService goalService, GameService gameService, GoalDTOValidator goalDTOValidator, GroupAuthorizationService authService) {
+    public GoalController(GoalService goalService, GameService gameService, GoalDTOValidator goalDTOValidator, GroupAuthorizationService authService, SeasonStatsService seasonStats) {
+        this.seasonStats = seasonStats;
         this.goalService = goalService;
         this.gameService = gameService;
         this.goalDTOValidator = goalDTOValidator;
@@ -72,7 +75,8 @@ public class GoalController {
     }
 
     @GetMapping("/topScorers")
-    public List<TopListsDTO> getTopScorers() {
+    public List<TopListsDTO> getTopScorers(@RequestParam(required = false) Integer seasonId) {
+        if (seasonId != null) return seasonStats.topScorers(seasonId);
         return goalService.getTopScorers();
     }
 }

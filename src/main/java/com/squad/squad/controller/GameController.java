@@ -10,6 +10,7 @@ import com.squad.squad.dto.game.GameUpdateRequestDTO;
 import com.squad.squad.service.GameLocationService;
 import com.squad.squad.service.GameService;
 import com.squad.squad.service.GroupAuthorizationService;
+import com.squad.squad.service.impl.SeasonStatsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,10 +29,13 @@ public class GameController {
     private final GameDTOValidator gameDTOValidator;
     private final GameLocationService gameLocationService;
     private final GroupAuthorizationService authService;
+    private final SeasonStatsService seasonStats;
 
     @Autowired
     public GameController(GameService gameService, GameDTOValidator gameDTOValidator,
-                          GameLocationService gameLocationService, GroupAuthorizationService authService) {
+                          GameLocationService gameLocationService, GroupAuthorizationService authService,
+                          SeasonStatsService seasonStats) {
+        this.seasonStats = seasonStats;
         this.gameService = gameService;
         this.gameDTOValidator = gameDTOValidator;
         this.gameLocationService = gameLocationService;
@@ -42,9 +46,13 @@ public class GameController {
     @GetMapping("/getAllGames")
     public ResponseEntity<Page<LatestGamesDTO>> getAllGames(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Integer seasonId) {
         Pageable pageable = PageRequest.of(page, size);
-        Page<LatestGamesDTO> gamesPage = gameService.getAllGames(pageable);
+        Page<LatestGamesDTO> gamesPage = seasonId == null
+                ? gameService.getAllGames(pageable)
+                : seasonStats.games(seasonId, pageable).map(game -> new LatestGamesDTO(game.getId(), game.getDateTime(),
+                        game.getHomeTeamScore(), game.getAwayTeamScore(), game.isPlayed()));
         return ResponseEntity.ok(gamesPage);
     }
 
