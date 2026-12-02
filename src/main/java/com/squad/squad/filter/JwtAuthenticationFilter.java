@@ -1,6 +1,8 @@
 package com.squad.squad.filter;
 
+import com.squad.squad.security.CustomUserDetails;
 import com.squad.squad.security.JwtUtils;
+import com.squad.squad.service.impl.UserActivityService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,11 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
     private final UserDetailsService customUserDetailsService;
+    private final UserActivityService userActivityService;
 
     @Autowired
-    public JwtAuthenticationFilter(@Lazy JwtUtils jwtUtils, @Lazy UserDetailsService customUserDetailsService) {
+    public JwtAuthenticationFilter(@Lazy JwtUtils jwtUtils, @Lazy UserDetailsService customUserDetailsService,
+                                   @Lazy UserActivityService userActivityService) {
         this.jwtUtils = jwtUtils;
         this.customUserDetailsService = customUserDetailsService;
+        this.userActivityService = userActivityService;
     }
 
     @Override
@@ -61,6 +66,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         userDetails, null, userDetails.getAuthorities());
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
+                if (userDetails instanceof CustomUserDetails c) {
+                    userActivityService.goruldur(c.getId(), request.getHeader("User-Agent"));
+                }
             }
         }
         
