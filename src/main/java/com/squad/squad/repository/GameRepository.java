@@ -31,6 +31,11 @@ public interface GameRepository extends JpaRepository<Game, Integer> {
     Game findBySquadIdAndIsPlayedFalse(Integer squadId);
 
     // VoteReminderScheduler: oylaması kapanmamış, başlangıcı verilen aralıkta olan maçlar (tüm ekipler).
+    /** Hava yazılacak maçlar: oynanmamış, [from, to] arasında başlayacak, havası boş (WeatherScheduler). */
+    @Query("SELECT g FROM Game g LEFT JOIN FETCH g.gameLocation WHERE g.isPlayed = false AND g.dateTime BETWEEN :from AND :to "
+            + "AND (g.weather IS NULL OR TRIM(g.weather) = '')")
+    List<Game> findWeatherCandidates(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     @Query("SELECT g FROM Game g WHERE g.isVoted = false AND g.dateTime BETWEEN :from AND :to")
     List<Game> findUnvotedStartedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 

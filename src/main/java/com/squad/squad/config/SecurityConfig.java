@@ -78,7 +78,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/users/createUser", "/api/users/login",
-                                "/api/users/forgot-password", "/api/users/reset-password").permitAll()
+                                "/api/users/forgot-password", "/api/users/reset-password", "/api/users/reset-password-code").permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exceptionHandling -> exceptionHandling
