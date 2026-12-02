@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
  * misafirler alamaz. Son eşitlik kuralı da bozamazsa ödül paylaşılır (hepsine satır).
  *   Gol Kralı           en çok gol → daha az maç
  *   Sezonun Oyuncusu    en yüksek maç puanı ort. (oylanmış maçların ≥%40'ı) → daha çok maç
- *   MVP Kralı           en çok MVP → sezon puan ortalaması yüksek olan
+ *   Maçların Adamı      en çok MVP → sezon puan ortalaması yüksek olan
  *   Persona şampiyonu   kategori başına en çok POZİTİF persona maçı → daha az maç
  *   Sezonun İkilisi     aynı takımda en çok birlikte galibiyet → daha az birlikte maç
  * Ekip bağlamı (GroupContext) yok: zamanlayıcıdan çağrılır, ekip sezondan okunur.

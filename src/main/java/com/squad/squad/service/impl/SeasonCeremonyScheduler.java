@@ -147,7 +147,7 @@ public class SeasonCeremonyScheduler {
         return switch (a.getType()) {
             case TOP_SCORER -> "Gol Kralı";
             case PLAYER_OF_SEASON -> "Sezonun Oyuncusu";
-            case MVP_KING -> "MVP Kralı";
+            case MVP_KING -> "Maçların Adamı";
             case SEASON_DUO -> "Sezonun İkilisi";
             case PERSONA_CHAMPION -> categoryName(a.getCategory()) + " şampiyonu";
         };
