@@ -122,14 +122,20 @@ public class SeasonAwardService {
         return out;
     }
 
-    /** satır: player1Id, player2Id, wins, gamesTogether, goalDiff (misafirler sorguda hariç).
-     *  En çok galibiyet → eşitse daha az birlikte maç → eşitse birlikte gol farkı yüksek olan. */
+    /** satır: player1Id, player2Id, wins, gamesTogether, goalDiff, pairGoals, ratingSum (misafirler sorguda hariç).
+     *  TEK ikili (kullanıcı kararı 2 Ara — paylaşılmaz): en çok galibiyet → daha az birlikte maç → birlikte gol farkı yüksek →
+     *  o maçlarda ikisinin attığı gol çok → maç puanları toplamı yüksek → en son: küçük oyuncu kimlikleri (belirlenimci). */
     private List<SeasonAward> seasonDuo(Integer seasonId, List<Object[]> rows) {
-        List<Object[]> top = best(rows, r -> num(r[2]), r -> -num(r[3]));
-        double gd = top.stream().mapToDouble(r -> num(r[4])).max().orElse(0);
-        return top.stream().filter(r -> num(r[4]) == gd).filter(r -> num(r[2]) > 0)
-                .map(r -> new SeasonAward(seasonId, Type.SEASON_DUO, null, (Integer) r[0], (Integer) r[1], bd(num(r[2])), (int) num(r[3])))
-                .toList();
+        return rows.stream().filter(r -> num(r[2]) > 0)
+                .min(java.util.Comparator.<Object[]>comparingDouble(r -> -num(r[2]))
+                        .thenComparingDouble(r -> num(r[3]))
+                        .thenComparingDouble(r -> -num(r[4]))
+                        .thenComparingDouble(r -> -num(r[5]))
+                        .thenComparingDouble(r -> -num(r[6]))
+                        .thenComparingInt(r -> (Integer) r[0])
+                        .thenComparingInt(r -> (Integer) r[1]))
+                .map(r -> List.of(new SeasonAward(seasonId, Type.SEASON_DUO, null, (Integer) r[0], (Integer) r[1], bd(num(r[2])), (int) num(r[3]))))
+                .orElse(List.of());
     }
 
     /** En yüksek birincil değer, eşitse en yüksek ikincil değer; ikisi de eşit olanların hepsi (paylaşılan ödül). */

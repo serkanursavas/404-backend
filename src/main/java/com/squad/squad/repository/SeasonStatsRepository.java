@@ -208,7 +208,8 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
                                       @Param("to") LocalDateTime to);
 
     /** Aynı takımda birlikte kazanılan maçlar (Sezonun İkilisi): player1Id, player2Id, wins, gamesTogether, goalDiff
-     *  (birlikte oynadıkları maçlarda takımlarının attığı − yediği gol toplamı). */
+     *  (birlikte oynadıkları maçlarda takımlarının attığı − yediği gol toplamı), pairGoals (o maçlarda ikisinin attığı gol),
+     *  ratingSum (o maçlarda ikisinin maç puanları toplamının ortalaması). */
     @Query(value = """
             SELECT r1.player_id, r2.player_id,
                    COUNT(*) FILTER (WHERE (UPPER(r1.team_color) = 'BLACK' AND g.home_team_score > g.away_team_score)
@@ -216,7 +217,10 @@ public interface SeasonStatsRepository extends Repository<Game, Integer> {
                    COUNT(*) AS games,
                    SUM(CASE WHEN UPPER(r1.team_color) = 'BLACK'
                             THEN COALESCE(g.home_team_score, 0) - COALESCE(g.away_team_score, 0)
-                            ELSE COALESCE(g.away_team_score, 0) - COALESCE(g.home_team_score, 0) END) AS goal_diff
+                            ELSE COALESCE(g.away_team_score, 0) - COALESCE(g.home_team_score, 0) END) AS goal_diff,
+                   SUM((SELECT COUNT(*) FROM goal go WHERE go.game_id = g.id AND go.active
+                            AND go.player_id IN (r1.player_id, r2.player_id))) AS pair_goals,
+                   AVG(COALESCE(r1.rating, 0) + COALESCE(r2.rating, 0)) AS rating_sum
             FROM roster r1
             JOIN roster r2 ON r1.game_id = r2.game_id AND r1.team_color = r2.team_color AND r1.player_id < r2.player_id
             JOIN game g ON g.id = r1.game_id
